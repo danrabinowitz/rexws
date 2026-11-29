@@ -564,9 +564,35 @@ func (s State) openNewForm() State {
 	branch := textinput.New()
 	branch.Width = 40
 	branch.Focus()
-	s.newForm = &newForm{projects: projects, branch: branch, field: 1}
+	s.newForm = &newForm{
+		projects:     projects,
+		projectIndex: s.selectedProjectIndex(projects),
+		branch:       branch,
+		field:        1,
+	}
 	s.mode = ModeNew
 	return s
+}
+
+// selectedProjectIndex returns the position in projects of the project that
+// owns the selected row, so the new-worktree form starts on the project the
+// user is looking at. It falls back to the first project when nothing is
+// selected or the row's project is no longer registered.
+func (s State) selectedProjectIndex(projects []config.Project) int {
+	row, _, ok := s.selectedRow()
+	if !ok {
+		return 0
+	}
+	ws, ok := s.workstream(row.Path)
+	if !ok {
+		return 0
+	}
+	for i, project := range projects {
+		if project.Name == ws.Project {
+			return i
+		}
+	}
+	return 0
 }
 
 func (s State) newFormProject() (config.Project, bool) {

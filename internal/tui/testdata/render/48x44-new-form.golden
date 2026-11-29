@@ -18,10 +18,10 @@
                                                 
                                                 
  ╭─ New worktree ─────────────────────────────╮ 
- │   Project:  do-si-do  (←/→)                │ 
+ │   Project:  rexws  (←/→)                   │ 
  │ > Branch:   feat/x                         │ 
  │   Provider: git                            │ 
- │   Target:   /code/do-si-do-wt/feat/x       │ 
+ │   Target:   /code/rexws-wt/feat/x          │ 
  ╰────────────────────────────────────────────╯ 
                                                 
                                                 

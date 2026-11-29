@@ -556,8 +556,9 @@ func TestNewWorktreeForm(t *testing.T) {
 	if s.mode != ModeNew || s.newForm == nil {
 		t.Fatalf("mode = %v", s.mode)
 	}
-	// First sorted project is do-si-do.
-	if got, ok := s.newFormProject(); !ok || got.Name != "do-si-do" {
+	// The cursor starts on a rexws workstream, so that project is preselected
+	// even though do-si-do sorts first.
+	if got, ok := s.newFormProject(); !ok || got.Name != "rexws" {
 		t.Fatalf("project = %#v", got)
 	}
 	s = typeString(s, "feat/x")
@@ -565,7 +566,7 @@ func TestNewWorktreeForm(t *testing.T) {
 		t.Errorf("branch = %q", s.newForm.branch.Value())
 	}
 	s, effects := Reduce(s, tea.KeyMsg{Type: tea.KeyEnter})
-	if effects.Create == nil || effects.Create.Project != "do-si-do" || effects.Create.Branch != "feat/x" {
+	if effects.Create == nil || effects.Create.Project != "rexws" || effects.Create.Branch != "feat/x" {
 		t.Fatalf("create = %#v", effects.Create)
 	}
 
@@ -575,7 +576,7 @@ func TestNewWorktreeForm(t *testing.T) {
 		t.Fatalf("field = %d", s.newForm.field)
 	}
 	s, _ = Reduce(s, tea.KeyMsg{Type: tea.KeyRight})
-	if got, _ := s.newFormProject(); got.Name != "rexws" {
+	if got, _ := s.newFormProject(); got.Name != "do-si-do" {
 		t.Errorf("project after right = %q", got.Name)
 	}
 	s, _ = Reduce(s, tea.KeyMsg{Type: tea.KeyEnter})
@@ -587,6 +588,57 @@ func TestNewWorktreeForm(t *testing.T) {
 	_, effects = Reduce(s, tea.KeyMsg{Type: tea.KeyEsc})
 	if effects != (Effects{}) {
 		t.Errorf("esc produced %#v", effects)
+	}
+}
+
+func TestNewWorktreeFormPreselectsSelectedProject(t *testing.T) {
+	cases := []struct {
+		name string
+		move func(State) State
+		want string
+	}{
+		{
+			name: "selected workstream",
+			move: func(s State) State { return s },
+			want: "rexws",
+		},
+		{
+			name: "another workstream",
+			move: func(s State) State {
+				s.cursorKey = RowKey{Kind: RowWorkstream, ID: "/wt/dosido"}
+				return s
+			},
+			want: "do-si-do",
+		},
+		{
+			name: "window follows its workstream",
+			move: func(s State) State {
+				s, _ = Reduce(s, tea.KeyMsg{Type: tea.KeyRight})
+				s, _ = Reduce(s, tea.KeyMsg{Type: tea.KeyRight})
+				return s
+			},
+			want: "rexws",
+		},
+		{
+			name: "unregistered project falls back to first sorted",
+			move: func(s State) State {
+				s.cursorKey = RowKey{Kind: RowWorkstream, ID: "/wt/mono"}
+				return s
+			},
+			want: "do-si-do",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			s := tc.move(testState(t))
+			s, _ = Reduce(s, runeKey('n'))
+			if s.mode != ModeNew || s.newForm == nil {
+				t.Fatalf("mode = %v", s.mode)
+			}
+			if got, _ := s.newFormProject(); got.Name != tc.want {
+				t.Errorf("project = %q, want %q", got.Name, tc.want)
+			}
+		})
 	}
 }
 
