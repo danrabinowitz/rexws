@@ -118,6 +118,57 @@ func TestRelabelDashboardProtectsRegisteredProjectNamespace(t *testing.T) {
 	}
 }
 
+func TestRelabelDashboardPreservesDefaultScratchLabel(t *testing.T) {
+	logPath := fakeRexRelabel(t, 0)
+	cfg := config.Default()
+	cfg.Scratch = &config.Scratch{Path: "/tmp/scratch"}
+	sessions := relabelSessions(config.DefaultScratchLabel, "Window abc123")
+
+	err := RelabelDashboard(context.Background(), cfg, "block:self", nil, sessions)
+	if err != nil {
+		t.Fatalf("RelabelDashboard: %v", err)
+	}
+	if calls := readRelabelCalls(t, logPath); calls != "" {
+		t.Errorf("configured scratch session was relabeled: %q", calls)
+	}
+}
+
+func TestRelabelDashboardPreservesCustomScratchLabel(t *testing.T) {
+	logPath := fakeRexRelabel(t, 0)
+	cfg := config.Default()
+	cfg.Scratch = &config.Scratch{Label: "notes", Path: "/tmp/notes"}
+	sessions := relabelSessions("notes", "Window abc123")
+
+	err := RelabelDashboard(context.Background(), cfg, "block:self", nil, sessions)
+	if err != nil {
+		t.Fatalf("RelabelDashboard: %v", err)
+	}
+	if calls := readRelabelCalls(t, logPath); calls != "" {
+		t.Errorf("custom scratch session was relabeled: %q", calls)
+	}
+}
+
+func TestRelabelDashboardRelabelsNonScratchUnregisteredSession(t *testing.T) {
+	logPath := fakeRexRelabel(t, 0)
+	cfg := config.Default()
+	cfg.Scratch = &config.Scratch{Label: "notes", Path: "/tmp/notes"}
+	sessions := relabelSessions("elsewhere", "Window abc123")
+
+	// Only the configured scratch label is protected; another unregistered
+	// label keeps the documented fail-open behavior.
+	err := RelabelDashboard(context.Background(), cfg, "block:self", nil, sessions)
+	if err != nil {
+		t.Fatalf("RelabelDashboard: %v", err)
+	}
+	calls := readRelabelCalls(t, logPath)
+	if !strings.Contains(calls, "session rename session:self RexWS") {
+		t.Errorf("non-scratch unregistered session was not renamed: %q", calls)
+	}
+	if !strings.Contains(calls, "window rename window:self RexWS -s session:self") {
+		t.Errorf("non-scratch unregistered window was not renamed: %q", calls)
+	}
+}
+
 func TestRelabelDashboardRenamesWindowWhenSessionAlreadyLabeled(t *testing.T) {
 	logPath := fakeRexRelabel(t, 0)
 	sessions := relabelSessions(DashboardLabel, "Window abc123")

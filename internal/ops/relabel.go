@@ -27,8 +27,10 @@ const DashboardLabel = "RexWS"
 //     (<project>/...), it is a workstream session: both the session and its
 //     window are left untouched. The namespace check fails closed when
 //     discovery missed the row (a renamed branch, detached HEAD, or an
-//     unlistable project). An unregistered repository has no namespace, so its
-//     session is indistinguishable from the dashboard and may be relabeled.
+//     unlistable project).
+//   - When the session's label is the configured scratch label, it is left
+//     untouched as well. Only that label is protected; other unregistered
+//     sessions are indistinguishable from the dashboard and may be relabeled.
 //   - When both labels are already "RexWS", no rename is issued. One
 //     `rex block inspect` lookup still runs to resolve the block.
 //   - The session is not renamed when another live session already carries
@@ -54,6 +56,9 @@ func RelabelDashboard(ctx context.Context, cfg config.Config, blockID string, wo
 		return nil
 	}
 	if isWorkstreamSession(cfg, workstreams, self.Label) {
+		return nil
+	}
+	if scratchLabel, _, ok := cfg.ScratchWorkspace(); ok && self.Label == scratchLabel {
 		return nil
 	}
 

@@ -586,13 +586,12 @@ worktree but left its directory. Pressing `Enter` on a stopped workstream
 creates its session with the branch as the first tab label. On its first load
 with Rex reachable the TUI also names the session and tab it runs in `RexWS`,
 so the dashboard is easy to find in the Rex session list. Sessions labeled for
-a registered project (`<project>/<branch>`) are never relabeled; any other
-session, including a dedicated or scratch session outside that namespace or one
-from an unregistered repository, is treated as the dashboard session and
-relabeled. The check is best-effort: when both labels already match, one
-`rex block inspect` lookup still runs but no rename is issued, and when another
-live session already has `RexWS` only the session rename is skipped (the tab
-may still be relabeled).
+a registered project (`<project>/<branch>`) and the configured scratch session
+are never relabeled; any other session, including one from an unregistered
+repository, is treated as the dashboard session and relabeled. The check is
+best-effort: when both labels already match, one `rex block inspect` lookup
+still runs but no rename is issued, and when another live session already has
+`RexWS` only the session rename is skipped (the tab may still be relabeled).
 
 See `TUI-UX.md` for the behavior source of truth and `TUI-DESIGN.md` for the
 visual system.
@@ -794,7 +793,8 @@ Stated now so they stop being relitigated:
   and owns workstream tabs. The TUI does rename the session and tab it runs in
   to `RexWS`, and labels a newly created workstream session's first tab with
   its branch; it never relabels a registered workstream session
-  (`<project>/<branch>`) or an existing workstream tab.
+  (`<project>/<branch>`), the configured scratch session, or an existing
+  workstream tab.
 - **No session adoption yet.** Matching is exact on `<project>/<branch>`, so
   sessions you named by hand show as stopped. Adoption is a future candidate.
 - **No notes UX yet.** `state.json` stores notes; nothing edits them.
