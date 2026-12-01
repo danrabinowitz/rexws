@@ -133,6 +133,8 @@ func reduceNormal(s State, msg tea.KeyMsg) (State, Effects) {
 		return removeKey(s)
 	case isRune(msg, 'c'):
 		return cleanupKey(s)
+	case isRune(msg, 'w'):
+		return scratchKey(s)
 	case isRune(msg, 'r'):
 		if s.pending || s.loading {
 			return s, Effects{}
@@ -463,6 +465,23 @@ func pageSize(s State) int {
 		size = 1
 	}
 	return size
+}
+
+// scratchKey switches to the configured scratch session, creating it on first
+// use. Scratch is not a workstream, so it has no dashboard row and no
+// ExpandPath. With no scratch configured the key only explains what to add.
+func scratchKey(s State) (State, Effects) {
+	if s.pending || !s.haveConfig {
+		return s, Effects{}
+	}
+	label, path, ok := s.cfg.ScratchWorkspace()
+	if !ok {
+		return s.addError(`No scratch workspace configured; add "scratch" to config.json.`), Effects{}
+	}
+	if !s.rexAvailable {
+		return s.addError("Rex unavailable; press r to retry."), Effects{}
+	}
+	return s, Effects{Switch: &SwitchRequest{SessionName: label, Path: path}}
 }
 
 // cleanupKey opens the cleanup screen. Applying cleanup requires Rex, so an

@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"strings"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -431,6 +432,7 @@ func TestSingleFlightIgnoresMutatingKeys(t *testing.T) {
 		runeKey('s'),
 		runeKey('d'),
 		runeKey('n'),
+		runeKey('w'),
 		runeKey('r'),
 	} {
 		_, effects := Reduce(s, msg)
@@ -463,6 +465,51 @@ func TestRexUnavailableDisablesCreateAndRemove(t *testing.T) {
 	s, _ = Reduce(s, runeKey('s'))
 	if s.mode != ModeStatus {
 		t.Errorf("s did not open the status selector: %v", s.mode)
+	}
+}
+
+func TestScratchKeySwitchesConfiguredWorkspace(t *testing.T) {
+	s := testState(t)
+	s.cfg.Scratch = &config.Scratch{Path: "/tmp/scratch"}
+	s, effects := Reduce(s, runeKey('w'))
+	if effects.Switch == nil {
+		t.Fatalf("w did not switch: %#v", effects)
+	}
+	if effects.Switch.SessionName != config.DefaultScratchLabel || effects.Switch.Path != "/tmp/scratch" {
+		t.Errorf("scratch switch = %#v", effects.Switch)
+	}
+	if effects.Switch.WindowID != "" || effects.Switch.ExpandPath != "" {
+		t.Errorf("scratch switch must not request a window or expansion: %#v", effects.Switch)
+	}
+
+	s.cfg.Scratch = &config.Scratch{Label: "notes", Path: "/tmp/notes"}
+	_, effects = Reduce(s, runeKey('w'))
+	if effects.Switch == nil || effects.Switch.SessionName != "notes" || effects.Switch.Path != "/tmp/notes" {
+		t.Errorf("custom-label scratch switch = %#v", effects.Switch)
+	}
+}
+
+func TestScratchKeyWithoutConfigOnlyNotices(t *testing.T) {
+	s := testState(t)
+	s, effects := Reduce(s, runeKey('w'))
+	if effects != (Effects{}) {
+		t.Errorf("unconfigured w produced %#v", effects)
+	}
+	if len(s.notices) == 0 || !strings.Contains(s.notices[len(s.notices)-1].text, "scratch") {
+		t.Errorf("unconfigured w did not add a scratch notice: %#v", s.notices)
+	}
+}
+
+func TestScratchKeyRequiresRex(t *testing.T) {
+	s := testState(t)
+	s.cfg.Scratch = &config.Scratch{Path: "/tmp/scratch"}
+	s.rexAvailable = false
+	s, effects := Reduce(s, runeKey('w'))
+	if effects != (Effects{}) {
+		t.Errorf("w switched while Rex was unavailable: %#v", effects)
+	}
+	if len(s.notices) == 0 {
+		t.Error("w did not add a Rex-unavailable notice")
 	}
 }
 

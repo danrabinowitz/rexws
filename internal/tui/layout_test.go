@@ -591,7 +591,7 @@ func TestRenderHelpPanelComplete(t *testing.T) {
 		"ambiguous session binding", "live updates paused for this session",
 		"dismiss the newest action error",
 		"Keys", "move selection", "expand / first child", "back / collapse",
-		"toggle / switch", "status/new/remove/refresh", "search / help / quit",
+		"toggle / switch", "status/new/remove/refresh", "scratch workspace", "search / help / quit",
 	}
 	for _, tc := range cases {
 		t.Run(fmt.Sprintf("%dx%d", tc.width, tc.height), func(t *testing.T) {
@@ -1114,9 +1114,54 @@ func TestRenderHelpAt48(t *testing.T) {
 	// The rest of the key map scrolls into view rather than clipping.
 	s.helpOffset = 100
 	scrolled := stripANSI(Render(s))
-	for _, want := range []string{"s n d r  status/new/remove/refresh", "c  cleanup", "/ ? q        search / help / quit"} {
+	for _, want := range []string{"s n d r  status/new/remove/refresh", "c  cleanup", "w  scratch workspace", "/ ? q        search / help / quit"} {
 		if !strings.Contains(scrolled, want) {
 			t.Errorf("scrolled 48-column help missing %q:\n%s", want, scrolled)
+		}
+	}
+}
+
+func TestScratchKeyHelpAndCompactFooter(t *testing.T) {
+	setProfile(t, termenv.Ascii)
+	setGlyphs(t, false)
+
+	// Help lists the scratch key, and the key map stays reachable by scrolling
+	// at the 48-column tier.
+	s := renderState(t, 48, 18)
+	s.mode = ModeHelp
+	s.helpOffset = 100
+	help := stripANSI(Render(s))
+	if !strings.Contains(help, "w  scratch workspace") {
+		t.Errorf("48-column help does not list the scratch key:\n%s", help)
+	}
+
+	// The normal footer still fits 48 cells and keeps its priority keys.
+	lines := assertScreen(t, Render(renderState(t, 48, 18)), 48, 18)
+	footer := stripANSI(lines[len(lines)-1])
+	if got := lipgloss.Width(footer); got != 48 {
+		t.Errorf("compact footer is %d cells, want 48: %q", got, footer)
+	}
+	for _, want := range []string{"[Enter] switch", "[/] filter", "[?] help"} {
+		if !strings.Contains(footer, want) {
+			t.Errorf("compact footer missing %q: %q", want, footer)
+		}
+	}
+}
+
+func TestWideHelpKeepsScratchGroupAligned(t *testing.T) {
+	setProfile(t, termenv.Ascii)
+	setGlyphs(t, false)
+	for _, width := range []int{60, 80, 120} {
+		s := renderState(t, width, 44)
+		s.mode = ModeHelp
+		plain := stripANSI(Render(s))
+		for _, want := range []string{
+			" w            scratch workspace",
+			" / ? q        search / help / quit",
+		} {
+			if !strings.Contains(plain, want) {
+				t.Errorf("%d-column help is not aligned on %q:\n%s", width, want, plain)
+			}
 		}
 	}
 }

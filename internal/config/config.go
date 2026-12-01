@@ -22,6 +22,17 @@ type Provider struct {
 	Workdir string   `json:"workdir,omitempty"`
 }
 
+// DefaultScratchLabel is the session label used when scratch.label is empty.
+const DefaultScratchLabel = "scratch"
+
+// Scratch is the optional pre-configured scratch workspace. The TUI opens a
+// session labeled Label in Path. It is not a workstream: it has no branch,
+// status, note, or cleanup lifecycle. Path is required and must be absolute.
+type Scratch struct {
+	Label string `json:"label,omitempty"`
+	Path  string `json:"path"`
+}
+
 // Project is one registered Git repository.
 type Project struct {
 	Name         string `json:"name"`
@@ -35,6 +46,7 @@ type Config struct {
 	DefaultProvider string              `json:"default_provider"`
 	RexBin          string              `json:"rex_bin,omitempty"`
 	RexClient       string              `json:"rex_client,omitempty"`
+	Scratch         *Scratch            `json:"scratch,omitempty"`
 	Providers       map[string]Provider `json:"providers"`
 	Statuses        []StatusDef         `json:"statuses"`
 	DefaultStatus   Status              `json:"default_status"`
@@ -107,6 +119,17 @@ func (c Config) Save() error {
 func (c Config) Validate() error {
 	if err := c.validateStatuses(); err != nil {
 		return err
+	}
+	if c.Scratch != nil {
+		if !filepath.IsAbs(c.Scratch.Path) {
+			return fmt.Errorf("scratch path %q is not absolute", c.Scratch.Path)
+		}
+		// Workstream labels are "project/branch". A slash in the scratch label
+		// would make a switch target a workstream session and would hide a
+		// genuine unmatched-session orphan in cleanup.
+		if strings.Contains(c.Scratch.Label, "/") {
+			return fmt.Errorf("scratch label %q must not contain a path separator", c.Scratch.Label)
+		}
 	}
 	names := make(map[string]string, len(c.Projects))
 	paths := make(map[string]string, len(c.Projects))
@@ -222,6 +245,20 @@ func (c Config) RexAppClient() string {
 		return client
 	}
 	return c.RexClient
+}
+
+// ScratchWorkspace returns the configured scratch session label and path.
+// ok is false when no scratch workspace is configured. A missing label
+// defaults to DefaultScratchLabel.
+func (c Config) ScratchWorkspace() (label, path string, ok bool) {
+	if c.Scratch == nil || c.Scratch.Path == "" {
+		return "", "", false
+	}
+	label = c.Scratch.Label
+	if label == "" {
+		label = DefaultScratchLabel
+	}
+	return label, c.Scratch.Path, true
 }
 
 // SortedProjects returns a copy of the projects sorted by name.

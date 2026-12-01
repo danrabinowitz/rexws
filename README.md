@@ -576,7 +576,9 @@ while keeping parent context.
 Live Rex streams update agent badges and window state as they change. Press `?`
 for the full key map and `s` to change a workstream's status. `c` opens the
 cleanup screen, which previews every worktree and branch grouped by risk and
-applies only the selection you review. `d` opens the remove confirmation, which
+applies only the selection you review. With a `scratch` block in
+`config.json`, `w` opens that pre-configured session, creating it on first use.
+`d` opens the remove confirmation, which
 shows the same Loss, Retained, and Actions sections the CLI would print. After
 the provider removes the worktree, the dashboard notifies you of the retained
 branch and whether it is unmerged, and warns if a provider deregistered the
@@ -625,6 +627,10 @@ Everything lives in two human-editable JSON files under `~/.config/rexws/`
   "default_provider": "git",
   "rex_bin": "rex",
   "rex_client": "",
+  "scratch": {
+    "label": "scratch",
+    "path": "/Users/you/scratch"
+  },
   "providers": {
     "git": {
       "create": ["git", "-C", "{{.RepoPath}}", "worktree", "add", "-b", "{{.Branch}}", "{{.TargetPath}}"],
@@ -652,6 +658,14 @@ Everything lives in two human-editable JSON files under `~/.config/rexws/`
 
 A missing file is not an error: built-in defaults are used, and nothing is
 written to disk until you register a project.
+
+**Scratch** is optional and configures the TUI's `w` key: rexws opens a Rex
+session labeled `label` in `path`, creating it on first use and selecting it on
+later presses. `path` must be absolute. `label` defaults to `scratch` and must
+not contain a path separator (`/`), because workstream labels are
+`project/branch`. Scratch is not a workstream — it has no dashboard row, branch,
+status, note, or cleanup lifecycle, and `cleanup` does not report its configured
+label as an unmatched session.
 
 **Providers** are command templates using Go's `text/template`. They are
 rendered with `{{.Project}}`, `{{.RepoPath}}`, `{{.RepoName}}`, `{{.Branch}}`,

@@ -363,6 +363,7 @@ Compact 60-column shape:
 | `n` | New worktree flow |
 | `d` | Remove the selected row's workstream after pre-checks and confirmation |
 | `c` | Open the cleanup screen: preview candidates, grouped by risk, with no mutation until confirmation |
+| `w` | Open the configured scratch session: create it in `scratch.path` and select it, or select the live session. Without a `scratch` block, show a transient notice |
 | `r` | Refresh Git and Rex state; retry Rex/event connections |
 | `PgUp` / `PgDn` | Move the selection by one page |
 | `q` | Quit |
@@ -607,7 +608,7 @@ if it is pure and tested.
   allowed. If the workstream has a live session but the app client cannot be
   resolved, show the error and refresh.
 
-### 7.3 Status, remove, new
+### 7.3 Status, remove, new, scratch
 
 - `s` opens the status selector for the selected row's workstream. Applying a
   status refreshes; the cursor follows the workstream's `Path`, even if it moves
@@ -636,6 +637,13 @@ if it is pure and tested.
   error. Cancel leaves the view unchanged.
 - `r` refreshes Git and Rex state and retries event connections. It preserves
   query, expansion, and cursor by stable key.
+- `w` switches to the configured scratch session. It is not a workstream: it
+  has no row, branch, status, note, or cleanup lifecycle. `scratch.path` must
+  be absolute. `scratch.label` defaults to `scratch` and must not contain a path
+  separator (`/`), because workstream labels are `project/branch`. `w` creates
+  the session on first use through the same switch path as `Enter` and selects
+  the live session on later presses. With no `scratch` block it adds a transient
+  notice and does nothing else.
 
 ### 7.4 Cleanup
 

@@ -92,6 +92,84 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 	}
 }
 
+func TestScratchWorkspaceDefaultsLabel(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv(EnvDir, dir)
+	data := []byte(`{"scratch":{"path":"/tmp/scratch"}}`)
+	if err := os.WriteFile(filepath.Join(dir, "config.json"), data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	label, path, ok := cfg.ScratchWorkspace()
+	if !ok || label != DefaultScratchLabel || path != "/tmp/scratch" {
+		t.Errorf("ScratchWorkspace = %q, %q, %v; want %q, /tmp/scratch, true",
+			label, path, ok, DefaultScratchLabel)
+	}
+	if cfg.Scratch == nil || cfg.Scratch.Label != "" {
+		t.Errorf("Load rewrote the raw label: %#v", cfg.Scratch)
+	}
+
+	custom := Default()
+	custom.Scratch = &Scratch{Label: "notes", Path: "/tmp/notes"}
+	if err := custom.Save(); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	reloaded, err := Load()
+	if err != nil {
+		t.Fatalf("Load after save: %v", err)
+	}
+	if label, path, ok := reloaded.ScratchWorkspace(); !ok || label != "notes" || path != "/tmp/notes" {
+		t.Errorf("scratch did not round-trip: %q, %q, %v", label, path, ok)
+	}
+}
+
+func TestScratchWorkspaceUnconfigured(t *testing.T) {
+	cfg := Default()
+	if label, path, ok := cfg.ScratchWorkspace(); ok || label != "" || path != "" {
+		t.Errorf("unconfigured ScratchWorkspace = %q, %q, %v", label, path, ok)
+	}
+	cfg.Scratch = &Scratch{Path: ""}
+	if _, _, ok := cfg.ScratchWorkspace(); ok {
+		t.Error("empty scratch path was treated as configured")
+	}
+}
+
+func TestValidateRejectsNonAbsoluteScratchPath(t *testing.T) {
+	for _, path := range []string{"", "relative/scratch"} {
+		cfg := Default()
+		cfg.Scratch = &Scratch{Path: path}
+		err := cfg.Validate()
+		if err == nil {
+			t.Errorf("scratch path %q passed validation", path)
+			continue
+		}
+		if !strings.Contains(err.Error(), "scratch path") {
+			t.Errorf("scratch path %q error = %q", path, err)
+		}
+	}
+}
+
+func TestValidateRejectsSlashInScratchLabel(t *testing.T) {
+	cfg := Default()
+	cfg.Scratch = &Scratch{Label: "repo/scratch", Path: "/tmp/scratch"}
+	if err := cfg.Validate(); err == nil {
+		t.Fatal("scratch label containing a path separator passed validation")
+	}
+
+	// The default label and an explicit slash-free label both stay valid.
+	for _, label := range []string{"", DefaultScratchLabel, "notes"} {
+		cfg := Default()
+		cfg.Scratch = &Scratch{Label: label, Path: "/tmp/scratch"}
+		if err := cfg.Validate(); err != nil {
+			t.Errorf("scratch label %q failed validation: %v", label, err)
+		}
+	}
+}
+
 func TestRegisterProjectConflicts(t *testing.T) {
 	cfg := Default()
 	first, _, err := cfg.RegisterProject("/code/a", "a", "", "")

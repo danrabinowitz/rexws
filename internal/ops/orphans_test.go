@@ -824,6 +824,47 @@ func orphanByLabelOK(report CleanupReport, kind CleanupOrphanKind, label string)
 	return CleanupOrphan{}, false
 }
 
+func TestCleanupOrphanExcludesConfiguredScratchSession(t *testing.T) {
+	f := newCleanupFixture(t)
+	writeCleanupRex(t, `{"sessions":[
+	  {"session_id":"session:scratch-a","label":"repo/scratch"},
+	  {"session_id":"session:scratch-b","label":"repo/scratch"},
+	  {"session_id":"session:ghost","label":"repo/ghost"}
+	]}`)
+
+	// Without a scratch config the label is a genuine orphan; this control
+	// proves the configured-label check below is what suppresses it.
+	report, err := PlanCleanup(context.Background(), f.cfg, CleanupOptions{})
+	if err != nil {
+		t.Fatalf("PlanCleanup: %v", err)
+	}
+	if _, ok := orphanByLabelOK(report, CleanupOrphanUnmatchedSession, "repo/scratch"); !ok {
+		t.Fatal("unconfigured scratch-like label was not reported unmatched")
+	}
+
+	// This assignment intentionally bypasses Validate: a slash-containing
+	// label is rejected by config validation, so this exercises the
+	// defense-in-depth orphan exclusion for programmatic callers.
+	f.cfg.Scratch = &config.Scratch{Label: "repo/scratch", Path: filepath.Join(t.TempDir(), "scratch")}
+	report, err = PlanCleanup(context.Background(), f.cfg, CleanupOptions{})
+	if err != nil {
+		t.Fatalf("PlanCleanup with scratch: %v", err)
+	}
+	if item, ok := orphanByLabelOK(report, CleanupOrphanUnmatchedSession, "repo/scratch"); ok {
+		t.Errorf("configured scratch label was reported unmatched: %#v", item)
+	}
+	// Suppressing the scratch label must not hide other unmatched sessions.
+	if item, ok := orphanByLabelOK(report, CleanupOrphanUnmatchedSession, "repo/ghost"); !ok {
+		t.Errorf("another unmatched session was suppressed: %#v", item)
+	}
+	// A duplicate scratch label is still a real conflict; only unmatched is
+	// exempted.
+	conflict, ok := orphanByLabelOK(report, CleanupOrphanSessionLabelConflict, "repo/scratch")
+	if !ok || len(conflict.SessionIDs) != 2 {
+		t.Errorf("duplicate scratch label conflict = %#v, found %v", conflict, ok)
+	}
+}
+
 func TestCleanupOrphansSkipUnmanagedLabels(t *testing.T) {
 	f := newCleanupFixture(t)
 	writeCleanupRex(t, `{"sessions":[

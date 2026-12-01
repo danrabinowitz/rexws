@@ -42,6 +42,10 @@ Store configuration and mutable state in two small, human-readable JSON files un
   "default_provider": "git",
   "rex_bin": "rex",
   "rex_client": "",
+  "scratch": {
+    "label": "scratch",
+    "path": "/Users/you/scratch"
+  },
   "providers": {
     "git": {
       "create": ["git", "-C", "{{.RepoPath}}", "worktree", "add", "-b", "{{.Branch}}", "{{.TargetPath}}"],
@@ -82,6 +86,8 @@ Store configuration and mutable state in two small, human-readable JSON files un
 ```
 
 `rex_bin` overrides the `rex` executable and `rex_client` picks the Rex app client; both are optional. Precedence is `REXWS_REX_BIN` / `REXWS_REX_CLIENT`, then these values, then `rex` from `PATH` and the first connected Rex app.
+
+`scratch` is optional and configures the TUI's `w` key: it opens a Rex session labeled `label` in `path`, creating it on first use and selecting it on later presses. `path` is required and must be absolute; `label` defaults to `scratch` and must not contain a path separator (`/`), because workstream labels are `project/branch`. Scratch is not a workstream — it has no dashboard row, branch, status, note, or cleanup lifecycle, and `cleanup` does not report its configured label as an unmatched session.
 
 `default_provider` is used when a project sets no `provider`. Resolution order is project-level `provider` → global `default_provider` → built-in `git`. A project's `worktree_root` is the base for new worktrees; without it, they land beside the repository at `<repo>-wt/<branch>`. The `worktrunk` entry above is an example template; `wt` was not installed when the adapter was verified, so its exact flags are unverified.
 
@@ -236,7 +242,8 @@ badges and window state as they change.
 Normal-mode actions are `s` (status selector), `n` (new-worktree flow),
 `d` (remove after main-worktree and Rex pre-checks, with a confirmation showing
 the Loss, Retained, and Actions sections the CLI reports),
-`c` (cleanup preview grouped by risk, with bulk apply after review), `r`
+`c` (cleanup preview grouped by risk, with bulk apply after review), `w` (open
+the configured scratch session, or notice when none is configured), `r`
 (refresh and retry event connections), and `?` (help). `new` and `rm` suspend
 the TUI through `tea.ExecProcess` when a provider needs the terminal. Status colors and icons
 come from `config.json`; an invalid value warns in the banner and falls back
