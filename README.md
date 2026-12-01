@@ -56,8 +56,8 @@ model — and there won't be.
 | **Project** | A Git repository registered in `config.json`. |
 | **Worktree** | A Git worktree discovered by `git worktree list --porcelain -z`. Git is the source of truth for what exists. |
 | **Workstream** | `rexws`'s row for one worktree: project, branch, path, session label, workflow status and note, and the live Rex session, agents, and windows. **One worktree is one workstream.** It is not a Rex object or an Orca object. |
-| **Session** | A Rex session, one per workstream by convention, labeled `<project>/<branch>`. Rex owns it. |
-| **Window** | A Rex tab inside a session. A child of a workstream. Selecting a window by label or ID is supported; creating and closing windows from `rexws` is not. |
+| **Session** | A Rex session, one per workstream by convention, labeled `<project>/<branch>`. Rex owns it. A session rexws creates gets its first tab labeled with the branch (the abbreviated HEAD commit for a detached worktree). |
+| **Window** | A Rex tab inside a session. A child of a workstream. Selecting a window by label or ID is supported; creating and closing windows from `rexws` is not. The TUI labels only the session and tab it runs in (`RexWS`); registered workstream sessions' tabs are never renamed. |
 | **Agent** | A terminal pane that reports program status (`blocked`, `error`, `working`, `done`, `idle`). Agents are badges on a workstream, not a navigable level. A silent shell pane is not an agent. |
 | **Status** | *Your* workflow stage for a workstream, not anything Rex knows about. Configurable; defaults to `in_progress`, `blocked`, `in_review`, `ready`, `done`. |
 
@@ -119,9 +119,12 @@ rexws new repo feat/auth --switch
 
 `new` only creates the worktree unless you pass `--switch`, which also creates
 (or selects) the Rex session `<project>/<branch>` in the new worktree; `--client`
-chooses the Rex app client for that switch. To return to an existing workstream
-later, use `rexws switch repo/feat/auth`. Without `--worktree-root`, the
-worktree lands beside the repository at `<repo>-wt/<branch>`.
+chooses the Rex app client for that switch. A session rexws creates gets its
+first tab labeled with the branch (`feat/auth`), not the generic Rex
+`Window <id>`. Selecting a live session never passes a tab label and never
+renames an existing tab. To return to an existing workstream later, use `rexws
+switch repo/feat/auth`. Without `--worktree-root`, the worktree lands beside
+the repository at `<repo>-wt/<branch>`.
 
 Move the work forward and see where everything stands:
 
@@ -226,8 +229,8 @@ proof refuses and keeps the worktree or branch.
 | `rexws list [--json] [--status <id-or-label>]...` | List discovered workstreams with merged Rex and workflow state. `--status` is repeatable or comma-separated. |
 | `rexws here [--dir <path>] [--json]` | Show the workstream containing the current directory (or `--dir`). |
 | `rexws project add <path> [--name ...] [--provider ...] [--worktree-root ...]` | Register a Git repository. |
-| `rexws new <project> <branch> [--json] [--switch] [--client ...]` | Create a worktree with the project's provider; with `--switch`, also create or select its Rex session. |
-| `rexws switch <selector> [--window ...] [--client ...] [--json]` | Show the workstream's Rex session, creating it if needed; optionally select a window. |
+| `rexws new <project> <branch> [--json] [--switch] [--client ...]` | Create a worktree with the project's provider; with `--switch`, also create or select its Rex session and label a created session's first tab with the branch. |
+| `rexws switch <selector> [--window ...] [--client ...] [--json]` | Show the workstream's Rex session, creating it if needed (with the branch as the first tab label); optionally select a window. |
 | `rexws status <selector> <stage> [--json]` | Set a workstream's workflow status, by ID or label. |
 | `rexws rm <selector> [--json] [--force] [--yes] [--delete-branch]` | Close the session, remove the worktree, clear its metadata; with `--delete-branch`, delete the branch only when merged or patch-equivalent. |
 | `rexws cleanup [--project <name>] [--json] [--apply] [--force] [--fix [--yes]]` | Report every worktree, branch, and orphan with a reason; remove only the provably safe set and prune only provably stale `state.json` entries. |
@@ -430,10 +433,10 @@ and Git worktrees. Reporting is read-only; only `--fix` changes anything.
 
 | Kind | Meaning | `--fix` |
 | --- | --- | --- |
-| `unmatched-session` | A live Rex session's label matches no worktree in the registered projects. | Reported only. rexws never adopts, renames, or closes sessions. |
+| `unmatched-session` | A live Rex session's label matches no worktree in the registered projects. | Reported only. rexws never adopts or closes a session, and never renames a workstream session. |
 | `stale-state` | A `state.json` key's path is not a current Git worktree. | Pruned only when the path is absent and provably names no worktree. |
 | `unregistered-worktree` | A worktree inside a registered project's checkout but outside that project's `worktree_root`. | Reported only. rexws does not register it. |
-| `session-label-conflict` | More than one live session shares a label, or one label matches more than one worktree, such as two detached worktrees at the same commit. | Reported only. rexws never closes or renames sessions. |
+| `session-label-conflict` | More than one live session shares a label, or one label matches more than one worktree, such as two detached worktrees at the same commit. | Reported only. rexws never closes a session and never renames a workstream session. |
 
 Detection rules:
 
@@ -476,9 +479,9 @@ Detection rules:
   nonzero and changes no state. With no candidates there is nothing to confirm:
   `--fix` is an authorized no-op that validates `state.json` and reports
   `"fixed": true`.
-- `--fix` cannot be combined with `--apply` or `--force`. It never kills or
-  renames a Rex session, registers a project, adopts a session, or touches a
-  worktree or branch.
+- `--fix` cannot be combined with `--apply` or `--force`. It never kills a
+  workstream's Rex session, renames a workstream session, registers a project,
+  adopts a session, or touches a worktree or branch.
 - A `state.json` read failure is a warning in a preview and an error for
   `--fix`; a preview therefore still exits zero when the rest of the report is
   clean, while JSON stays a single parseable document in both cases.
@@ -579,7 +582,17 @@ applies only the selection you review. With a `scratch` block in
 shows the same Loss, Retained, and Actions sections the CLI would print. After
 the provider removes the worktree, the dashboard notifies you of the retained
 branch and whether it is unmerged, and warns if a provider deregistered the
-worktree but left its directory.
+worktree but left its directory. Pressing `Enter` on a stopped workstream
+creates its session with the branch as the first tab label. On its first load
+with Rex reachable the TUI also names the session and tab it runs in `RexWS`,
+so the dashboard is easy to find in the Rex session list. Sessions labeled for
+a registered project (`<project>/<branch>`) are never relabeled; any other
+session, including a dedicated or scratch session outside that namespace or one
+from an unregistered repository, is treated as the dashboard session and
+relabeled. The check is best-effort: when both labels already match, one
+`rex block inspect` lookup still runs but no rename is issued, and when another
+live session already has `RexWS` only the session rename is skipped (the tab
+may still be relabeled).
 
 See `TUI-UX.md` for the behavior source of truth and `TUI-DESIGN.md` for the
 visual system.
@@ -777,12 +790,17 @@ Stated now so they stop being relitigated:
   `cleanup --apply` deletes only branches proven merged or patch-equivalent, or
   explicitly forced after naming the loss.
 - **No Kanban view, mouse support, or configurable keybindings.**
-- **No window create/rename/close from `rexws`.**
+- **No window create/rename/close for workstreams from `rexws`.** Rex creates
+  and owns workstream tabs. The TUI does rename the session and tab it runs in
+  to `RexWS`, and labels a newly created workstream session's first tab with
+  its branch; it never relabels a registered workstream session
+  (`<project>/<branch>`) or an existing workstream tab.
 - **No session adoption yet.** Matching is exact on `<project>/<branch>`, so
   sessions you named by hand show as stopped. Adoption is a future candidate.
 - **No notes UX yet.** `state.json` stores notes; nothing edits them.
 - **No JSON Schema document.** The JSON contract is frozen as a field manifest
-  (`rexws schema`), not JSON Schema. Also no Rex version check, config-schema
+  (`rexws schema`), not JSON Schema. Also no Rex version check (session
+  creation requires Rex `0.1.0-preview.25` or later), config-schema
   version, or provider timeouts yet.
 
 ---

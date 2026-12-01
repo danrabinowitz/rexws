@@ -20,6 +20,8 @@ func newSwitchCmd() *cobra.Command {
 		Long: "Show the Rex session for the workstream named by SELECTOR in the Rex app.\n" +
 			"SELECTOR uses the grammar in README.md; <project>/<branch> remains the exact form.\n" +
 			"When no such session exists, create it in the worktree directory and then show it.\n" +
+			"A created session's first tab is labeled with the branch; an existing session's\n" +
+			"tabs are never renamed.\n" +
 			"--window selects a window inside an existing session, by label or window ID.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -37,7 +39,7 @@ func newSwitchCmd() *cobra.Command {
 			if selectedClient == "" {
 				selectedClient = cfg.RexAppClient()
 			}
-			result, err := ops.SwitchWorkstreamWithClient(cmd.Context(), cfg, selectedClient, candidate.SessionName, candidate.Path, window)
+			result, err := ops.SwitchWorkstreamWithClient(cmd.Context(), cfg, selectedClient, candidate.SessionName, candidate.Path, window, candidate.Branch)
 			if err != nil {
 				return err
 			}

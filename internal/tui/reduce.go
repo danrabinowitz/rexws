@@ -29,7 +29,10 @@ type Effects struct {
 type SwitchRequest struct {
 	SessionName string
 	Path        string
-	WindowID    string
+	// Branch labels the first tab when this request creates the session. It is
+	// ignored when the workstream already has a live session.
+	Branch   string
+	WindowID string
 	// ExpandPath is set when Enter created a session for a stopped
 	// workstream; the model expands that parent once after success.
 	ExpandPath string
@@ -393,7 +396,7 @@ func enterSelected(s State) (State, Effects) {
 		if !ok {
 			return s, Effects{}
 		}
-		request := &SwitchRequest{SessionName: ws.SessionName, Path: ws.Path}
+		request := &SwitchRequest{SessionName: ws.SessionName, Path: ws.Path, Branch: ws.Branch}
 		if ws.RexSessionID != "" {
 			request.WindowID = activeWindowID(ws)
 		} else {

@@ -28,7 +28,9 @@ Goals:
 Non-goals for this milestone:
 
 - Mouse support, Kanban view, configurable keybindings.
-- Window creation/renaming/closing from rexws (Rex CLI owns those).
+- Window creation/renaming/closing from rexws for workstreams (Rex CLI owns
+  those). The TUI relabels only the session and tab it runs in, to `RexWS`;
+  registered workstream sessions stay untouched.
 - Multiple sessions per workstream.
 - Fuzzy ranking in v1 (substring first; fuzzy can be added later).
 - Per-status colors/icons (implemented in #13; see `TUI-DESIGN.md` §2.3).
@@ -593,9 +595,10 @@ if it is pure and tested.
 - **Live workstream:** select the session. If a window is marked active, pass its
   `window_id`; otherwise select the session without a window. This makes the
   landing tab deterministic.
-- **Stopped workstream:** create the session in the worktree directory and select
-  it. Refresh afterwards, expand that parent once, and keep the cursor on the
-  parent's `Path`. If creation succeeds but selection fails, show a banner and
+- **Stopped workstream:** create the session in the worktree directory, label its
+  first tab with the branch (`rex session new ... --window <branch> --json`), and
+  select it. Refresh afterwards, expand that parent once, and keep the cursor on
+  the parent's `Path`. If creation succeeds but selection fails, show a banner and
   still refresh (the session exists).
 - **Window:** select the window by `window_id`. If the session is gone, show a
   banner and refresh.
@@ -841,6 +844,22 @@ If Rex becomes unavailable after data was loaded:
 - **Rex unavailable at startup:** render workstreams with `?` agent badges and no
   windows; header token `Rex unavailable (r)`; disable create/select and remove;
   `r` retries.
+- **Dashboard relabel:** on the first load with Rex reachable, when `REX_BLOCK`
+  is set, rename the session and window that hold the TUI to `RexWS`, resolved
+  with `rex block inspect <id> --json`. Skip both when the self label falls in
+  a registered project's namespace (`<project>/...`) or matches a discovered
+  workstream; this fails closed when a renamed branch, detached worktree, or
+  partial discovery leaves the row missing. Skip only the session rename when
+  another live session already has `RexWS`; the window may still be relabeled.
+  When both labels already match, the one lookup still runs but no rename is
+  issued. This is best-effort: a failed or skipped rename never blocks startup
+  and is not shown as an error. Once an attempt has been made, later refreshes
+  do not repeat it; loads before the first Rex-reachable one do not count. The
+  duplicate check is time-of-check/time-of-use across concurrent TUI processes;
+  there is no lock. A session outside a registered project's namespace,
+  including a dedicated or scratch session or one from an unregistered
+  repository, cannot be distinguished from the dashboard session and is
+  relabeled.
 - **No projects:** show the empty-state message.
 - **Per-session unreadable:** use the existing `unknown` agent state and show a
   persistent warning `! session "<label>": <reason>`; do not fail the whole
@@ -1085,7 +1104,8 @@ Completed with the SPEC drift pass (issue #14):
 - Mouse interactions.
 - Kanban columns.
 - Configurable keybindings.
-- Window creation, rename, move, or close from rexws.
+- Window creation, rename, move, or close from rexws for workstreams. The TUI
+  relabels only its own session and tab to `RexWS`.
 - Multiple sessions per workstream.
 - Automatic Rex session reordering.
 - Sticky group headers.

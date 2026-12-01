@@ -22,7 +22,9 @@ func newNewCmd() *cobra.Command {
 			"otherwise <repo>-wt/<branch> beside the repository.\n" +
 			"With --switch, also create or select the Rex session labeled <project>/<branch>\n" +
 			"in the new worktree. A live session with that label is selected instead of\n" +
-			"creating a second one. --client chooses the Rex app client for the switch.",
+			"creating a second one. A created session's first tab is labeled with the\n" +
+			"branch; a selected session's tabs are never renamed. --client chooses the\n" +
+			"Rex app client for the switch.",
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if client != "" && !switchTo {
@@ -60,7 +62,7 @@ func newNewCmd() *cobra.Command {
 			)
 			if switchTo {
 				sessionName := result.Project + "/" + result.Branch
-				switched, err := ops.SwitchWorkstreamWithClient(cmd.Context(), cfg, selectedClient, sessionName, result.Path, "")
+				switched, err := ops.SwitchWorkstreamWithClient(cmd.Context(), cfg, selectedClient, sessionName, result.Path, "", result.Branch)
 				if err != nil {
 					return fmt.Errorf("created worktree %s at %s, but could not open Rex session %q: %w; run `rexws switch %s` to retry",
 						result.Branch, result.Path, sessionName, err, sessionName)

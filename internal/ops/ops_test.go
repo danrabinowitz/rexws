@@ -272,7 +272,7 @@ case "$*" in
 esac
 `)
 
-	result, err := SwitchWorkstreamWithClient(context.Background(), cfg, "client:fake", "repo/main", "/tmp", "")
+	result, err := SwitchWorkstreamWithClient(context.Background(), cfg, "client:fake", "repo/main", "/tmp", "", "")
 	if err != nil {
 		t.Fatalf("SwitchWorkstreamWithClient: %v", err)
 	}
