@@ -30,7 +30,7 @@ Non-goals for this milestone:
 - Mouse support, Kanban view, configurable keybindings.
 - Window creation/renaming/closing from rexws for workstreams (Rex CLI owns
   those). The TUI relabels only the session and tab it runs in, to `RexWS`;
-  registered workstream sessions stay untouched.
+  registered workstream and configured scratch sessions stay untouched.
 - Multiple sessions per workstream.
 - Fuzzy ranking in v1 (substring first; fuzzy can be added later).
 - Per-status colors/icons (implemented in #13; see `TUI-DESIGN.md` §2.3).
@@ -856,10 +856,10 @@ If Rex becomes unavailable after data was loaded:
   and is not shown as an error. Once an attempt has been made, later refreshes
   do not repeat it; loads before the first Rex-reachable one do not count. The
   duplicate check is time-of-check/time-of-use across concurrent TUI processes;
-  there is no lock. A session outside a registered project's namespace,
-  including a dedicated or scratch session or one from an unregistered
-  repository, cannot be distinguished from the dashboard session and is
-  relabeled.
+  there is no lock. The configured scratch session is also skipped, leaving its
+  session and window untouched. Any other session outside a registered
+  project's namespace, including one from an unregistered repository, cannot be
+  distinguished from the dashboard session and is relabeled.
 - **No projects:** show the empty-state message.
 - **Per-session unreadable:** use the existing `unknown` agent state and show a
   persistent warning `! session "<label>": <reason>`; do not fail the whole
