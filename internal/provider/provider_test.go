@@ -123,3 +123,43 @@ func TestRun(t *testing.T) {
 		t.Fatalf("err = %v, want it to include the command's stderr", err)
 	}
 }
+
+func TestCommandStripsResumeToken(t *testing.T) {
+	t.Setenv("OSC7577_TOKEN", strings.Repeat("a", 22))
+	t.Setenv("REXWS_TEST_KEEP", "kept")
+
+	cmd, err := Command([]string{"true"}, "")
+	if err != nil {
+		t.Fatalf("Command: %v", err)
+	}
+	if _, ok := testEnvValue(cmd.Env, "OSC7577_TOKEN"); ok {
+		t.Error("provider command inherited OSC7577_TOKEN")
+	}
+	if value, ok := testEnvValue(cmd.Env, "REXWS_TEST_KEEP"); !ok || value != "kept" {
+		t.Errorf("provider command lost REXWS_TEST_KEEP: %q, %v", value, ok)
+	}
+}
+
+func TestRunStripsResumeToken(t *testing.T) {
+	t.Setenv("OSC7577_TOKEN", strings.Repeat("a", 22))
+	t.Setenv("REXWS_TEST_KEEP", "kept")
+
+	var out bytes.Buffer
+	script := `printf '%s|%s' "${OSC7577_TOKEN-unset}" "${REXWS_TEST_KEEP-unset}"`
+	if err := Run(context.Background(), []string{"/bin/sh", "-c", script}, "", nil, &out, &out); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if got := out.String(); got != "unset|kept" {
+		t.Errorf("child environment = %q, want %q", got, "unset|kept")
+	}
+}
+
+func testEnvValue(environ []string, key string) (string, bool) {
+	prefix := key + "="
+	for _, entry := range environ {
+		if strings.HasPrefix(entry, prefix) {
+			return strings.TrimPrefix(entry, prefix), true
+		}
+	}
+	return "", false
+}

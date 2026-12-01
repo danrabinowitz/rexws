@@ -42,6 +42,11 @@ file records direction and sequence. `IDEAS.md` is the unranked idea bank.
       grammar, cleanup, TUI, and JSON surface; `docs/json-schema.md` documents
       the frozen contract; `SPEC.md` drift from shipped behavior is reconciled
       (issue #14).
+- [ ] Program resume — `rexws` / `rexws tui` report one OSC 7577 resume command
+      before the alternate screen, remove `OSC7577_TOKEN` from `rex` calls,
+      `rex events` streams, providers, and `tea.ExecProcess` handoffs, and
+      document the Rex trust rules and verification command (issue #25).
+      Implemented; manual Rex verification pending.
 
 ## Next
 
