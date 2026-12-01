@@ -1255,11 +1255,11 @@ func renderHelp(s State, width, height int, t theme) string {
 		}
 		lines = append(lines, "")
 	}
-	lines = append(lines,
-		" Markers",
-		" > selected    * active window",
-	)
 	if width < 60 {
+		lines = append(lines,
+			" Markers",
+			" > selected    * active window",
+		)
 		// Split the overlong legend and key rows so the 46-cell box ends every
 		// line rather than clipping it.
 		lines = append(lines,
@@ -1276,6 +1276,7 @@ func renderHelp(s State, width, height int, t theme) string {
 			" space enter  toggle / switch",
 			" s n d r  status/new/remove/refresh",
 			" c  cleanup",
+			" w  scratch workspace",
 			" / ? q        search / help / quit",
 			" PgUp/PgDn    move one page",
 			" ctrl+u       clear query",
@@ -1285,6 +1286,9 @@ func renderHelp(s State, width, height int, t theme) string {
 		)
 		return renderHelpBox("Help", lines, boxWidth, width, height, t, s.helpOffset)
 	}
+	// The wide box keeps the marker heading inline so the aligned key groups
+	// below still fit the 60x18 panel without scrolling.
+	lines = append(lines, " Markers   > selected    * active window")
 	lines = append(lines,
 		" "+t.glyphs.collapsed+t.glyphs.expanded+" collapsed/expanded  "+t.glyphs.context+" context  ? unknown  "+t.glyphs.empty+" none",
 		" "+t.glyphs.ambiguous+"   ambiguous session binding",
@@ -1296,6 +1300,7 @@ func renderHelp(s State, width, height int, t theme) string {
 		" "+t.glyphs.arrowLeft+"/h          back / collapse",
 		" space enter  toggle / switch",
 		" s n d r c    status/new/remove/refresh/cleanup",
+		" w            scratch workspace",
 		" / ? q        search / help / quit",
 		" PgUp/PgDn    move one page",
 		" ctrl+u       clear query",
