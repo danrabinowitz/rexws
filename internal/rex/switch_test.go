@@ -34,6 +34,7 @@ log="$FAKE_REX_LOG"
 case "$*" in
   "session ls --json") printf '%s\n' '` + sessions + `' ;;
   "window ls -s session:fake --json") printf '%s\n' '` + windows + `' ;;
+  "session new "*) printf 'new:%s\n' "$*" >> "$log"; printf '%s\n' '{"session_id":"session:new"}' ;;
   *"session.select"*) printf '%s\n' "$*" >> "$log" ;;
   *"session kill"*) printf '%s\n' "$*" >> "$log" ;;
   *) printf 'unexpected: %s\n' "$*" >&2; exit 1 ;;
@@ -51,7 +52,7 @@ func TestSwitchWithWindow(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	result, err := client.Switch(ctx, "repo/main", "/tmp", "client:fake", "tests")
+	result, err := client.Switch(ctx, "repo/main", "/tmp", "client:fake", "tests", "")
 	if err != nil {
 		t.Fatalf("Switch: %v", err)
 	}
@@ -77,7 +78,7 @@ func TestSwitchWithoutWindowOmitsWindowID(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	result, err := client.Switch(ctx, "repo/main", "/tmp", "client:fake", "")
+	result, err := client.Switch(ctx, "repo/main", "/tmp", "client:fake", "", "")
 	if err != nil {
 		t.Fatalf("Switch: %v", err)
 	}
@@ -101,9 +102,76 @@ func TestSwitchWindowRequiresLiveSession(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	_, err := client.Switch(ctx, "repo/main", "/tmp", "client:fake", "tests")
+	_, err := client.Switch(ctx, "repo/main", "/tmp", "client:fake", "tests", "")
 	if err == nil || !strings.Contains(err.Error(), "no live session") {
 		t.Fatalf("err = %v, want a no-live-session error", err)
+	}
+}
+
+func TestSwitchCreateLabelsFirstWindow(t *testing.T) {
+	client, logPath := fakeRex(t, `{"sessions":[]}`, fakeWindowList)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	result, err := client.Switch(ctx, "repo/feat/auth", "/wt/auth", "client:fake", "", "feat/auth")
+	if err != nil {
+		t.Fatalf("Switch: %v", err)
+	}
+	if result.SessionID != "session:new" || !result.Created {
+		t.Errorf("result = %#v", result)
+	}
+
+	calls, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Fatalf("read calls: %v", err)
+	}
+	wantNew := "new:session new repo/feat/auth -c /wt/auth --window feat/auth --json"
+	if !strings.Contains(string(calls), wantNew) {
+		t.Errorf("create call = %q, want it to contain %q", calls, wantNew)
+	}
+	wantSelect := "session.select session_id=session:new"
+	if !strings.Contains(string(calls), wantSelect) {
+		t.Errorf("select call = %q, want it to contain %q", calls, wantSelect)
+	}
+}
+
+func TestSwitchCreateWithoutInitialWindowOmitsFlag(t *testing.T) {
+	client, logPath := fakeRex(t, `{"sessions":[]}`, fakeWindowList)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	if _, err := client.Switch(ctx, "repo/main", "/tmp", "client:fake", "", ""); err != nil {
+		t.Fatalf("Switch: %v", err)
+	}
+	calls, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Fatalf("read calls: %v", err)
+	}
+	if !strings.Contains(string(calls), "new:session new repo/main -c /tmp --json") {
+		t.Errorf("create call = %q", calls)
+	}
+	if strings.Contains(string(calls), "--window") {
+		t.Errorf("create call unexpectedly names a first window: %q", calls)
+	}
+}
+
+func TestSwitchSelectExistingIgnoresInitialWindow(t *testing.T) {
+	client, logPath := fakeRex(t, fakeSessionList, fakeWindowList)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	if _, err := client.Switch(ctx, "repo/main", "/tmp", "client:fake", "", "feat/auth"); err != nil {
+		t.Fatalf("Switch: %v", err)
+	}
+	calls, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Fatalf("read calls: %v", err)
+	}
+	if strings.Contains(string(calls), "new:") {
+		t.Errorf("live session was recreated: %q", calls)
+	}
+	if strings.Contains(string(calls), "--window") || strings.Contains(string(calls), "window_id=") {
+		t.Errorf("selecting a live session touched its windows: %q", calls)
 	}
 }
 

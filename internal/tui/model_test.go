@@ -53,6 +53,176 @@ func TestStoppedWorkstreamEnterCreatesAndExpands(t *testing.T) {
 	if effects.Switch.SessionName != ".ai/main" {
 		t.Errorf("session name = %q", effects.Switch.SessionName)
 	}
+	if effects.Switch.Branch != "main" {
+		t.Errorf("branch for the first window label = %q", effects.Switch.Branch)
+	}
+}
+
+func TestLiveWorkstreamEnterCarriesBranch(t *testing.T) {
+	s := testState(t)
+	for s.cursorKey.ID != "/wt/rexws" {
+		s, _ = Reduce(s, runeKey('j'))
+	}
+	s, effects := Reduce(s, tea.KeyMsg{Type: tea.KeyEnter})
+	if effects.Switch == nil {
+		t.Fatal("enter on a live workstream produced no switch")
+	}
+	if effects.Switch.WindowID == "" {
+		t.Errorf("active window was not passed: %#v", effects.Switch)
+	}
+	if effects.Switch.Branch != "m1-m2-core-rex" {
+		t.Errorf("branch = %q", effects.Switch.Branch)
+	}
+}
+
+func TestSwitchCmdPassesBranchAsFirstWindowLabel(t *testing.T) {
+	dir := t.TempDir()
+	logPath := filepath.Join(dir, "calls.log")
+	t.Setenv("FAKE_REX_LOG", logPath)
+	t.Setenv(config.EnvRexClient, "")
+	script := `#!/bin/sh
+log="$FAKE_REX_LOG"
+case "$*" in
+  "client ls --json") printf '%s\n' '{"clients":[{"client_id":"client:app","info":{"kind":"app"}}]}' ;;
+  "session ls --json") printf '%s\n' '{"sessions":[]}' ;;
+  "session new "*) printf 'new:%s\n' "$*" >> "$log"; printf '%s\n' '{"session_id":"session:new"}' ;;
+  *"session.select"*) printf '%s\n' "$*" >> "$log" ;;
+  *) printf 'unexpected: %s\n' "$*" >&2; exit 1 ;;
+esac
+`
+	bin := filepath.Join(dir, "rex")
+	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(config.EnvRexBin, bin)
+
+	msg := switchCmd(context.Background(), config.Default(), SwitchRequest{
+		SessionName: "repo/feat/auth",
+		Path:        "/wt/auth",
+		Branch:      "feat/auth",
+	})()
+	done, ok := msg.(switchDoneMsg)
+	if !ok || done.err != nil {
+		t.Fatalf("switchCmd = %#v", msg)
+	}
+
+	calls, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Fatalf("read calls: %v", err)
+	}
+	want := "new:session new repo/feat/auth -c /wt/auth --window feat/auth --json"
+	if !strings.Contains(string(calls), want) {
+		t.Errorf("create call = %q, want it to contain %q", calls, want)
+	}
+}
+
+func TestDashboardRelabelFailureIsNonFatal(t *testing.T) {
+	dir := t.TempDir()
+	script := `#!/bin/sh
+case "$*" in
+  "block inspect block:self --json") printf '{"session_id":"session:self","block":{"window_id":"window:self"}}\n' ;;
+  "session rename "*) printf 'rename failed\n' >&2; exit 1 ;;
+  "window rename "*) printf 'rename failed\n' >&2; exit 1 ;;
+  *) printf 'unexpected: %s\n' "$*" >&2; exit 1 ;;
+esac
+`
+	bin := filepath.Join(dir, "rex")
+	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(config.EnvRexBin, bin)
+
+	sessions := []core.Session{{
+		ID:      "session:self",
+		Label:   "rexwd",
+		Windows: []core.Window{{ID: "window:self", Label: "Window abc123"}},
+	}}
+	msg := dashboardRelabel(context.Background(), config.Default(), "block:self", nil, sessions)()
+	if msg != nil {
+		t.Errorf("failed relabel surfaced a message: %#v", msg)
+	}
+
+	m := NewModel()
+	defer m.Close()
+	m.state = testState(t)
+	if m.state.mode != ModeNormal || m.View() == "" {
+		t.Errorf("dashboard did not remain usable after a failed relabel: mode=%v", m.state.mode)
+	}
+}
+
+func TestLoadedRelabelsDashboardOnce(t *testing.T) {
+	fakeRexEvents(t, `{"type":"server_connected","payload":{}}`, `{"type":"server_connected","payload":{}}`)
+	t.Setenv(rex.EnvBlock, "block:self")
+
+	original := dashboardRelabelCmd
+	defer func() { dashboardRelabelCmd = original }()
+	var calls []string
+	dashboardRelabelCmd = func(ctx context.Context, cfg config.Config, blockID string, workstreams []core.Workstream, sessions []core.Session) tea.Cmd {
+		calls = append(calls, blockID)
+		return func() tea.Msg { return nil }
+	}
+
+	m := NewModel()
+	defer m.Close()
+	m.state = testState(t)
+
+	// A load without Rex does not consume the one attempt. The first load with
+	// Rex reachable does it; later refreshes do not repeat it.
+	_, _ = m.handleLoaded(loadedMsg{cfg: config.Default(), workstreams: sampleWorkstreams(), rexAvailable: false})
+	if len(calls) != 0 {
+		t.Fatalf("relabel attempted without Rex: %#v", calls)
+	}
+	_, _ = m.handleLoaded(loadedMsg{cfg: config.Default(), workstreams: sampleWorkstreams(), rexAvailable: true})
+	_, _ = m.handleLoaded(loadedMsg{cfg: config.Default(), workstreams: sampleWorkstreams(), rexAvailable: true})
+	if len(calls) != 1 || calls[0] != "block:self" {
+		t.Errorf("relabel calls = %#v, want one for block:self", calls)
+	}
+}
+
+func TestLoadedPartialDiscoveryStillRelabels(t *testing.T) {
+	fakeRexEvents(t, `{"type":"server_connected","payload":{}}`, `{"type":"server_connected","payload":{}}`)
+	t.Setenv(rex.EnvBlock, "block:self")
+
+	original := dashboardRelabelCmd
+	defer func() { dashboardRelabelCmd = original }()
+	calls := 0
+	dashboardRelabelCmd = func(ctx context.Context, cfg config.Config, blockID string, workstreams []core.Workstream, sessions []core.Session) tea.Cmd {
+		calls++
+		return func() tea.Msg { return nil }
+	}
+
+	m := NewModel()
+	defer m.Close()
+	m.state = testState(t)
+
+	// An unlistable project leaves the rows partial. The registered-project
+	// namespace guard, not the row list, protects repo sessions, so the
+	// one-time relabel still runs.
+	_, _ = m.handleLoaded(loadedMsg{cfg: config.Default(), workstreams: sampleWorkstreams()[:1], rexAvailable: true})
+	if calls != 1 {
+		t.Errorf("relabel calls = %d, want 1 after a partial discovery", calls)
+	}
+}
+
+func TestLoadedWithoutRexBlockSkipsRelabel(t *testing.T) {
+	fakeRexEvents(t, `{"type":"server_connected","payload":{}}`, `{"type":"server_connected","payload":{}}`)
+	t.Setenv(rex.EnvBlock, "")
+
+	original := dashboardRelabelCmd
+	defer func() { dashboardRelabelCmd = original }()
+	calls := 0
+	dashboardRelabelCmd = func(ctx context.Context, cfg config.Config, blockID string, workstreams []core.Workstream, sessions []core.Session) tea.Cmd {
+		calls++
+		return func() tea.Msg { return nil }
+	}
+
+	m := NewModel()
+	defer m.Close()
+	m.state = testState(t)
+	_, _ = m.handleLoaded(loadedMsg{cfg: config.Default(), workstreams: sampleWorkstreams(), rexAvailable: true})
+	if calls != 0 {
+		t.Errorf("relabel attempted without REX_BLOCK: %d", calls)
+	}
 }
 
 func TestHandleLoadedSurfacesConfigWarnings(t *testing.T) {
@@ -208,8 +378,8 @@ esac
 	if !ok {
 		t.Fatal("loadCmd did not return a loadedMsg")
 	}
-	if msg.fatalErr != nil || msg.loadErr != nil {
-		t.Fatalf("load failed: fatal=%v load=%v", msg.fatalErr, msg.loadErr)
+	if msg.fatalErr != nil {
+		t.Fatalf("load failed: fatal=%v", msg.fatalErr)
 	}
 
 	m := NewModel()

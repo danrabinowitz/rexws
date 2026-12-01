@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"fmt"
+	"os"
 	"sort"
 	"strings"
 	"time"
@@ -30,6 +31,11 @@ type Model struct {
 	noticeTicking bool
 	tick          tickFunc
 	now           func() time.Time
+	// relabelAttempted is set by the first load with Rex reachable. The
+	// dashboard's own session and window are relabeled at most once per TUI
+	// process: later refreshes do not repeat it, and loads before the first
+	// Rex-reachable one do not count.
+	relabelAttempted bool
 }
 
 // NewModel returns a dashboard that loads its data on Init.
@@ -233,7 +239,6 @@ type loadedMsg struct {
 	rexAvailable      bool
 	fatalKind         string
 	fatalErr          error
-	loadErr           error
 }
 
 // discoverProjects is ops.Discover. It is a variable so tests can supply a
@@ -282,8 +287,21 @@ func loadCmd(ctx context.Context) tea.Cmd {
 			configWarnings:    append([]string(nil), cfg.Warnings...),
 			sessionWarnings:   append([]string(nil), rexState.Warnings...),
 			rexAvailable:      rexState.Err == nil,
-			loadErr:           err,
 		}
+	}
+}
+
+// dashboardRelabelCmd names the TUI's own session and window "RexWS" using the
+// block from REX_BLOCK. It is a variable so tests can observe the
+// once-per-process call.
+var dashboardRelabelCmd = dashboardRelabel
+
+// dashboardRelabel is the command body. It is best-effort: the result is
+// discarded, so a failed rename cannot prevent the dashboard from starting.
+func dashboardRelabel(ctx context.Context, cfg config.Config, blockID string, workstreams []core.Workstream, sessions []core.Session) tea.Cmd {
+	return func() tea.Msg {
+		_ = ops.RelabelDashboard(ctx, cfg, blockID, workstreams, sessions)
+		return nil
 	}
 }
 
@@ -313,21 +331,17 @@ func (m *Model) handleLoaded(msg loadedMsg) (*Model, tea.Cmd) {
 	}
 
 	m.state.rexAvailable = msg.rexAvailable
-	if msg.loadErr != nil {
-		m.state = m.state.addError(msg.loadErr.Error())
-	} else {
-		useLoaded := true
-		if !msg.rexAvailable && m.state.rexEverLoaded && len(m.state.workstreams) > 0 {
-			// Keep the last-known rows and badges during a Rex outage.
-			useLoaded = false
-		}
-		if useLoaded {
-			m.state.workstreams = msg.workstreams
-		}
-		if msg.rexAvailable {
-			m.state.rexEverLoaded = true
-			m.state.sessions = msg.sessions
-		}
+	useLoaded := true
+	if !msg.rexAvailable && m.state.rexEverLoaded && len(m.state.workstreams) > 0 {
+		// Keep the last-known rows and badges during a Rex outage.
+		useLoaded = false
+	}
+	if useLoaded {
+		m.state.workstreams = msg.workstreams
+	}
+	if msg.rexAvailable {
+		m.state.rexEverLoaded = true
+		m.state.sessions = msg.sessions
 	}
 	ambiguity := analyzeAmbiguity(m.state.sessions, m.state.workstreams)
 	m.state.ambiguousSessions = ambiguity.sessions
@@ -362,7 +376,14 @@ func (m *Model) handleLoaded(msg loadedMsg) (*Model, tea.Cmd) {
 	}
 	m.adoptStreamGeneration()
 	m.state.lastLoadAt = m.now()
-	m.state.lastLoadHealthy = msg.rexAvailable && msg.loadErr == nil
+	m.state.lastLoadHealthy = msg.rexAvailable
+
+	if !m.relabelAttempted && msg.rexAvailable {
+		m.relabelAttempted = true
+		if blockID := os.Getenv(rex.EnvBlock); blockID != "" {
+			cmds = append(cmds, dashboardRelabelCmd(m.ctx, msg.cfg, blockID, msg.workstreams, msg.sessions))
+		}
+	}
 
 	// A refresh requested while this load was in flight must not be lost: the
 	// in-flight result may predate a Rex recovery.
@@ -515,7 +536,7 @@ type switchDoneMsg struct {
 
 func switchCmd(ctx context.Context, cfg config.Config, request SwitchRequest) tea.Cmd {
 	return func() tea.Msg {
-		_, err := ops.SwitchWorkstream(ctx, cfg, request.SessionName, request.Path, request.WindowID)
+		_, err := ops.SwitchWorkstream(ctx, cfg, request.SessionName, request.Path, request.WindowID, request.Branch)
 		return switchDoneMsg{request: request, err: err}
 	}
 }

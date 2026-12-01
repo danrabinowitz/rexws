@@ -8,15 +8,17 @@ import (
 )
 
 // SwitchWorkstream selects (or creates) the Rex session labeled sessionName
-// in dir using the configured Rex app client.
-func SwitchWorkstream(ctx context.Context, cfg config.Config, sessionName, dir, window string) (rex.SwitchResult, error) {
-	return SwitchWorkstreamWithClient(ctx, cfg, cfg.RexAppClient(), sessionName, dir, window)
+// in dir using the configured Rex app client. initialWindow labels the first
+// window when this call creates the session.
+func SwitchWorkstream(ctx context.Context, cfg config.Config, sessionName, dir, window, initialWindow string) (rex.SwitchResult, error) {
+	return SwitchWorkstreamWithClient(ctx, cfg, cfg.RexAppClient(), sessionName, dir, window, initialWindow)
 }
 
 // SwitchWorkstreamWithClient is SwitchWorkstream with an explicit app client.
-// An empty client falls back to the first connected Rex app.
-func SwitchWorkstreamWithClient(ctx context.Context, cfg config.Config, client, sessionName, dir, window string) (rex.SwitchResult, error) {
-	return rex.New(cfg.RexBinary()).Switch(ctx, sessionName, dir, client, window)
+// An empty client falls back to the first connected Rex app. initialWindow is
+// only used when the session is created; a live session is never relabeled.
+func SwitchWorkstreamWithClient(ctx context.Context, cfg config.Config, client, sessionName, dir, window, initialWindow string) (rex.SwitchResult, error) {
+	return rex.New(cfg.RexBinary()).Switch(ctx, sessionName, dir, client, window, initialWindow)
 }
 
 // ResolveAppClient chooses the Rex app client for a switch: an explicit value,

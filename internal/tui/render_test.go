@@ -14,6 +14,7 @@ import (
 	"github.com/danrabinowitz/rexws/internal/core"
 	"github.com/danrabinowitz/rexws/internal/git"
 	"github.com/danrabinowitz/rexws/internal/ops"
+	"github.com/danrabinowitz/rexws/internal/rex"
 )
 
 func TestMain(m *testing.M) {
@@ -21,6 +22,9 @@ func TestMain(m *testing.M) {
 	// Pin the glyph set so tests do not depend on the host locale; tests that
 	// exercise the fallback set REXWS_ASCII themselves.
 	_ = os.Setenv("REXWS_ASCII", "0")
+	// Tests must not relabel the developer's real Rex panes when the suite runs
+	// inside a Rex terminal.
+	_ = os.Unsetenv(rex.EnvBlock)
 	os.Exit(m.Run())
 }
 

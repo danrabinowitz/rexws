@@ -1,6 +1,10 @@
 // Package rex wraps the installed Rex CLI (verified against rex
-// 0.1.0-preview.25). It lists sessions, reads OSC 7501 program status, and
-// switches the Rex app to a session.
+// 0.1.0-preview.25). It lists sessions, reads OSC 7501 program status,
+// switches the Rex app to a session, and relabels the session and window that
+// hold the TUI.
+//
+// Creating a session passes `session new --window`, so Rex must be
+// 0.1.0-preview.25 or later. There is no runtime version check or fallback.
 package rex
 
 import (
@@ -20,7 +24,10 @@ import (
 const (
 	// TerminalCreator is the block creator that exposes program_status.
 	TerminalCreator = "com.superlogical.terminal"
-	defaultTimeout  = 30 * time.Second
+	// EnvBlock is the variable Rex sets in every terminal block so a program
+	// can identify the block it runs in.
+	EnvBlock       = "REX_BLOCK"
+	defaultTimeout = 30 * time.Second
 )
 
 // Client runs the rex binary.
@@ -108,6 +115,12 @@ type SwitchResult struct {
 	Created     bool
 }
 
+// BlockLocation is the session and window that contain a terminal block.
+type BlockLocation struct {
+	SessionID string
+	WindowID  string
+}
+
 type block struct {
 	ID          string `json:"block_id"`
 	Label       string `json:"label"`
@@ -134,6 +147,40 @@ func (c *Client) ListSessions(ctx context.Context) ([]Session, error) {
 func (c *Client) KillSession(ctx context.Context, sessionID string) error {
 	_, err := c.run(ctx, "session", "kill", sessionID)
 	return err
+}
+
+// RenameSession relabels a live session.
+func (c *Client) RenameSession(ctx context.Context, sessionID, label string) error {
+	_, err := c.run(ctx, "session", "rename", sessionID, label)
+	return err
+}
+
+// RenameWindow relabels one window in a session.
+func (c *Client) RenameWindow(ctx context.Context, windowID, sessionID, label string) error {
+	_, err := c.run(ctx, "window", "rename", windowID, label, "-s", sessionID)
+	return err
+}
+
+// InspectBlock resolves the session and window that hold blockID via
+// `rex block inspect <id> --json`.
+func (c *Client) InspectBlock(ctx context.Context, blockID string) (BlockLocation, error) {
+	out, err := c.run(ctx, "block", "inspect", blockID, "--json")
+	if err != nil {
+		return BlockLocation{}, err
+	}
+	var payload struct {
+		SessionID string `json:"session_id"`
+		Block     struct {
+			WindowID string `json:"window_id"`
+		} `json:"block"`
+	}
+	if err := json.Unmarshal(out, &payload); err != nil {
+		return BlockLocation{}, fmt.Errorf("parse rex block inspect: %w", err)
+	}
+	if payload.SessionID == "" || payload.Block.WindowID == "" {
+		return BlockLocation{}, fmt.Errorf("rex block inspect %s returned no session or window", blockID)
+	}
+	return BlockLocation{SessionID: payload.SessionID, WindowID: payload.Block.WindowID}, nil
 }
 
 // Snapshot lists sessions and reads each one's agents and windows. A failure
@@ -354,8 +401,10 @@ func (c *Client) AppClient(ctx context.Context) (string, error) {
 // Switch selects the session labeled sessionName in the Rex app, creating it
 // in dir first when it does not exist. client overrides the app client. When
 // window is non-empty, the session must already exist and window selects one
-// of its windows by ID, ID suffix, or unique label.
-func (c *Client) Switch(ctx context.Context, sessionName, dir, client, window string) (SwitchResult, error) {
+// of its windows by ID, ID suffix, or unique label. initialWindow labels the
+// first window of a session this call creates; it is ignored for a live
+// session, whose tabs are never renamed.
+func (c *Client) Switch(ctx context.Context, sessionName, dir, client, window, initialWindow string) (SwitchResult, error) {
 	sessions, err := c.ListSessions(ctx)
 	if err != nil {
 		return SwitchResult{}, err
@@ -372,7 +421,12 @@ func (c *Client) Switch(ctx context.Context, sessionName, dir, client, window st
 		if window != "" {
 			return SwitchResult{}, fmt.Errorf("no live session labeled %q; create it before selecting a window", sessionName)
 		}
-		out, err := c.run(ctx, "session", "new", sessionName, "-c", dir, "--json")
+		newArgs := []string{"session", "new", sessionName, "-c", dir}
+		if initialWindow != "" {
+			newArgs = append(newArgs, "--window", initialWindow)
+		}
+		newArgs = append(newArgs, "--json")
+		out, err := c.run(ctx, newArgs...)
 		if err != nil {
 			return SwitchResult{}, err
 		}

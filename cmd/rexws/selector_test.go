@@ -47,7 +47,7 @@ func TestSwitchResolvesBranchActiveAndSubstring(t *testing.T) {
 	target := filepath.Join(root, "feat", "auth")
 	gitRun(t, repo, "worktree", "add", "-q", "-b", "feat/auth", target)
 
-	fakeRexNew(t,
+	logPath := fakeRexNew(t,
 		`{"clients":[{"client_id":"client:app","info":{"kind":"app"}}]}`,
 		`{"sessions":[{"session_id":"session:auth","label":"repo/feat/auth"}]}`,
 	)
@@ -87,6 +87,49 @@ func TestSwitchResolvesBranchActiveAndSubstring(t *testing.T) {
 	}
 	if result.SessionName != "repo/feat/auth" {
 		t.Errorf("switch active session = %q", result.SessionName)
+	}
+	calls := readCalls(t, logPath)
+	if strings.Contains(calls, "--window") {
+		t.Errorf("selecting a live session passed a first-window label: %q", calls)
+	}
+}
+
+func TestSwitchCreatingSessionLabelsFirstWindowWithBranch(t *testing.T) {
+	repo := testRepo(t)
+	root := filepath.Join(t.TempDir(), "worktrees")
+	testConfig(t, repo, root, "")
+	target := filepath.Join(root, "feat", "label")
+	gitRun(t, repo, "worktree", "add", "-q", "-b", "feat/label", target)
+	wantPath := mustCanonical(t, target)
+
+	logPath := fakeRexNew(t,
+		`{"clients":[{"client_id":"client:app","info":{"kind":"app"}}]}`,
+		`{"sessions":[]}`,
+	)
+
+	stdout, stderr, err := runCLI(t, "switch", "feat/label", "--client", "client:app", "--json")
+	if err != nil {
+		t.Fatalf("switch: %v\nstderr: %s", err, stderr)
+	}
+	var result struct {
+		SessionName string `json:"session_name"`
+		SessionID   string `json:"session_id"`
+		Created     bool   `json:"created"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &result); err != nil {
+		t.Fatalf("parse JSON %q: %v", stdout, err)
+	}
+	if result.SessionName != "repo/feat/label" || result.SessionID != "session:new" || !result.Created {
+		t.Errorf("switch = %#v", result)
+	}
+
+	calls := readCalls(t, logPath)
+	wantNew := "new:session new repo/feat/label -c " + wantPath + " --window feat/label --json"
+	if !strings.Contains(calls, wantNew) {
+		t.Errorf("session creation args = %q, want %q", calls, wantNew)
+	}
+	if !strings.Contains(calls, "select:-C client:app do session.select session_id=session:new") {
+		t.Errorf("session select args = %q", calls)
 	}
 }
 

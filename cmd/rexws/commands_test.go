@@ -166,7 +166,7 @@ func TestNewSwitchCreatesSession(t *testing.T) {
 	if !strings.Contains(calls, "client-ls") {
 		t.Errorf("app client was not resolved before creating: %q", calls)
 	}
-	if !strings.Contains(calls, "new:session new repo/feat/switch -c "+wantPath+" --json") {
+	if !strings.Contains(calls, "new:session new repo/feat/switch -c "+wantPath+" --window feat/switch --json") {
 		t.Errorf("session creation args = %q", calls)
 	}
 	if !strings.Contains(calls, "select:-C client:app do session.select session_id=session:new") {
@@ -204,6 +204,9 @@ func TestNewSwitchSelectsExistingSession(t *testing.T) {
 	calls := readCalls(t, logPath)
 	if strings.Contains(calls, "new:") {
 		t.Errorf("existing session was recreated: %q", calls)
+	}
+	if strings.Contains(calls, "--window") {
+		t.Errorf("selecting a live session passed a first-window label: %q", calls)
 	}
 	if !strings.Contains(calls, "select:-C client:app do session.select session_id=session:existing") {
 		t.Errorf("select args = %q", calls)
