@@ -162,6 +162,12 @@ func scanCleanupOrphans(ctx context.Context, cfg config.Config, reportScans, pro
 	orphans := emptyCleanupOrphans()
 	var warnings, errs []string
 
+	// The configured scratch session is not a workstream, so it has no
+	// worktree to match and must never be reported as unmatched. Validate
+	// rejects a path separator in scratch.label; this check is
+	// defense-in-depth for programmatic callers that skip validation.
+	scratchLabel, _, scratchConfigured := cfg.ScratchWorkspace()
+
 	byLabel := make(map[string][]cleanupWorktreeIdentity)
 	failedSessionProjects := make(map[string]bool)
 	var failedSessionNames []string
@@ -248,7 +254,8 @@ func scanCleanupOrphans(ctx context.Context, cfg config.Config, reportScans, pro
 			}
 			ids := sortedStrings(sessionIDs[label])
 			matches := byLabel[label]
-			if sessionsOK && len(ids) > 0 && len(matches) == 0 {
+			if sessionsOK && len(ids) > 0 && len(matches) == 0 &&
+				!(scratchConfigured && label == scratchLabel) {
 				orphans.Items = append(orphans.Items, CleanupOrphan{
 					Kind:       CleanupOrphanUnmatchedSession,
 					Project:    cleanupOrphanLabelProjectName(label, cfg),

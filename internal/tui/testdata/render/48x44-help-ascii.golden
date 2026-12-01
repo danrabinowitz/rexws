@@ -16,13 +16,13 @@
  |  space enter  toggle / switch              | 
  |  s n d r  status/new/remove/refresh        | 
  |  c  cleanup                                | 
+ |  w  scratch workspace                      | 
  |  / ? q        search / help / quit         | 
  |  PgUp/PgDn    move one page                | 
  |  ctrl+u       clear query                  | 
  |  ctrl+n/p     move selection               | 
  |  ctrl+c       quit                         | 
  |  esc          clear filter / close modal   | 
- |                                            | 
  |                                            | 
  |                                            | 
  |                                            | 
