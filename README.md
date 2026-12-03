@@ -584,6 +584,67 @@ worktree but left its directory.
 See `TUI-UX.md` for the behavior source of truth and `TUI-DESIGN.md` for the
 visual system.
 
+## Resume after a Rex restart
+
+Rex can restart a pane's program after a Rex restart — an app update, crash,
+reboot, or whole-app restart — with the OSC 7577 Program Resume Protocol.
+`rexws` and `rexws tui` send one resume report at startup when the terminal
+advertises support through `OSC7577_TOKEN`, before the dashboard takes the
+alternate screen. One-shot subcommands never report.
+
+Rex resumes only a command named by a trust rule in `~/.config/rex/init.lua`.
+Add both rules and reload Rex:
+
+```lua
+rex.set("resume.trust.rexws",     { command = { "rexws" } })
+rex.set("resume.trust.rexws-tui", { command = { "rexws", "tui" } })
+```
+
+```sh
+rex config reload
+```
+
+Two rules are needed because a rule without `flags` trusts the command and
+nothing after it. Neither rule sets `dir`, so any directory is allowed; any
+future flag would need the rule extended before resumption works.
+
+The report names `argv[0]` as it was launched. A plain `rexws` stays a bare
+name and is looked up on the PATH Rex uses after your shell startup files — the
+same PATH you type into. A path invocation, such as
+`/Users/you/.local/bin/rexws` or `./rexws`, is reported as an absolute path
+(the protocol forbids a relative one). A name rule does not match `./rexws`, a
+renamed symlink, or `go run`; use the absolute path or a rule that names it.
+The report carries no `cwd`, so a resumed TUI starts in the directory Rex
+chooses and a deleted worktree cannot block the resume. The TUI keeps no view
+state across a restart: it reloads workstreams and starts at the top.
+
+`rexws` never sends `clear`: Rex removes the record when the process exits or
+you close the pane or tab. There is no retry after a failed resume, and a
+missing rule is the usual reason nothing comes back. In the pane, inspect the
+record:
+
+```sh
+rex block call -b "$REX_BLOCK" program_resume_records
+```
+
+A report Rex will resume shows `"trusted": true`; an `untrusted_reason` such as
+`no_rule` names the cause. `rex config check` lists the rules in force.
+
+The protocol golden vectors and the reporting logic (with an injected writer)
+are covered by tests; the real `/dev/tty` write was exercised manually. The
+live Rex restart check — a record with `"trusted": true` and the pane coming
+back as `rexws` — is pending manual verification.
+
+With no `OSC7577_TOKEN`, or when `/dev/tty` cannot be opened, reporting is a
+silent no-op: no report, no output, and no error. That is the resume reporting
+path only. Bubble Tea's own "could not open a new TTY" startup error when the
+TUI runs without a terminal is pre-existing and outside this feature.
+
+`OSC7577_TOKEN` is removed from the four implemented child-process paths:
+`rex` commands, `rex events` streams, providers, and `tea.ExecProcess`
+handoffs. Git subprocesses are not stripped; they are not resume reporters.
+The token is never printed, logged, or stored.
+
 ## JSON contract
 
 Every command that reports data accepts `--json` for scripts and future
@@ -838,6 +899,9 @@ may change without migration support.
   configured labels, colors, and icons; an expandable workstream → window
   hierarchy; substring search; status switching; live Rex updates; and the
   cleanup screen with preview and bulk apply.
+- OSC 7577 resume reporting: `rexws` and `rexws tui` report one resume command
+  at startup when Rex advertises support; live Rex restart verification is
+  pending. See [Resume after a Rex restart](#resume-after-a-rex-restart).
 - `rexws schema` and the frozen, versioned JSON contract; `docs/json-schema.md`
   documents every field and `cleanup` reports orphans additively.
 

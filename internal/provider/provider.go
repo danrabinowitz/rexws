@@ -7,9 +7,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"strings"
 	"text/template"
+
+	"github.com/danrabinowitz/rexws/internal/resume"
 )
 
 // Data is the template context for provider commands.
@@ -77,6 +80,7 @@ func Command(args []string, workdir string) (*exec.Cmd, error) {
 		return nil, errors.New("provider command name is empty")
 	}
 	cmd := exec.Command(args[0], args[1:]...)
+	cmd.Env = resume.StripToken(os.Environ())
 	if workdir != "" {
 		cmd.Dir = workdir
 	}
@@ -90,6 +94,7 @@ func Run(ctx context.Context, args []string, workdir string, stdin io.Reader, st
 		return errors.New("provider command is empty")
 	}
 	cmd := exec.CommandContext(ctx, args[0], args[1:]...)
+	cmd.Env = resume.StripToken(os.Environ())
 	if workdir != "" {
 		cmd.Dir = workdir
 	}

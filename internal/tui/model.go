@@ -14,6 +14,7 @@ import (
 	"github.com/danrabinowitz/rexws/internal/core"
 	"github.com/danrabinowitz/rexws/internal/ops"
 	"github.com/danrabinowitz/rexws/internal/render"
+	"github.com/danrabinowitz/rexws/internal/resume"
 	"github.com/danrabinowitz/rexws/internal/rex"
 )
 
@@ -38,8 +39,11 @@ func NewModel() *Model {
 	return &Model{state: newState(), ctx: ctx, cancel: cancel, tick: tea.Tick, now: time.Now}
 }
 
-// Run starts the dashboard in the alternate screen.
+// Run starts the dashboard in the alternate screen. It sends one OSC 7577
+// resume report before entering the alternate screen, so a terminal that
+// supports program resume has the command before the TUI takes over.
 func Run() error {
+	resume.Report()
 	model := NewModel()
 	defer model.Close()
 	program := tea.NewProgram(model, tea.WithAltScreen())

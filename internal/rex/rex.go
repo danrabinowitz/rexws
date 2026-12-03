@@ -10,11 +10,13 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"os"
 	"os/exec"
 	"strings"
 	"time"
 
 	"github.com/danrabinowitz/rexws/internal/agentstate"
+	"github.com/danrabinowitz/rexws/internal/resume"
 )
 
 const (
@@ -493,6 +495,7 @@ func (c *Client) run(ctx context.Context, args ...string) ([]byte, error) {
 	defer cancel()
 
 	cmd := exec.CommandContext(ctx, c.bin(), args...)
+	cmd.Env = resume.StripToken(os.Environ())
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()

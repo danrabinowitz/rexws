@@ -8,8 +8,11 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"os"
 	"os/exec"
 	"strings"
+
+	"github.com/danrabinowitz/rexws/internal/resume"
 )
 
 // EventType is the subset of Rex events rexws consumes.
@@ -212,6 +215,7 @@ func (c *Client) StreamWithStart(ctx context.Context, sessionID string, started 
 	}
 
 	cmd := exec.CommandContext(ctx, c.bin(), args...)
+	cmd.Env = resume.StripToken(os.Environ())
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	stdout, err := cmd.StdoutPipe()
